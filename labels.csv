@@ -1,0 +1,35 @@
+from sklearn.metrics import classification_report
+import torch
+import torchvision.transforms as transforms
+from PIL import Image
+import pandas as pd
+import os
+from torchvision import models
+import torch.nn as nn
+
+classes = ["tree","sky","lush_bush","dry_bush","dry_grass","ground_clutter","flower","rock","log"]
+
+# Load model
+model = models.resnet50(pretrained=False)
+model.fc = nn.Linear(model.fc.in_features,len(classes))
+model.load_state_dict(torch.load("multilabel_model.pth"))
+model.eval()
+
+transform = transforms.Compose([
+    transforms.Resize((224,224)),
+    transforms.ToTensor(),
+])
+
+labels = pd.read_csv("labels.csv")
+y_true, y_pred = [], []
+
+for i in range(len(labels)):
+    img = Image.open(os.path.join("train",labels.iloc[i,0])).convert("RGB")
+    img = transform(img).unsqueeze(0)
+    with torch.no_grad():
+        outputs = model(img)
+        preds = (torch.sigmoid(outputs)>0.5).int().numpy()[0]
+    y_true.append(labels.iloc[i,1:].values.astype("int"))
+    y_pred.append(preds)
+
+print(classification_report(y_true,y_pred,target_names=classes))
